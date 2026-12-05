@@ -29,17 +29,17 @@ Run `codebale --help` for every option.
 
 ## Performance
 
-Packing the Zig standard library tree (19,136 files packed, 168.7 MB of output):
+Packing the `lib` directory of a Zig installation (19,136 files packed, 168.7 MB of output):
 
 | Median time | Min–max | Peak memory |
 |---|---|---|
-| 0.49 s | 0.40–0.96 s | 202 MB |
+| 0.51 s | 0.45–1.09 s | 200 MB |
 
-Apple M1 Pro, macOS 26.5.1, release build, 10 runs after one warm-up run (warm file cache). The first, cold run can take several seconds.
+Apple M1 Pro, macOS 26.5.1, release build with Zig 0.17.1, 10 runs after one warm-up run (warm file cache). The first, cold run can take several seconds.
 
 | Target (aarch64 macOS / x86_64 Linux / x86_64 Windows) | Binary size |
 |---|---|
-| Uncompressed | 306 KB / 357 KB / 724 KB |
+| Uncompressed | 306 KB / 367 KB / 652 KB |
 
 To measure on your own code, including `repomix` and `code2prompt` if they are on your `PATH`:
 
@@ -58,7 +58,7 @@ The tools use different default excludes and count tokens differently, so compar
 
 ## Building from source
 
-Requires Zig `0.18.0-dev.1452+1261d08ff`. This is a development build: other versions may not compile the code, and old development builds can be removed from the download servers. Moving to a stable Zig release is planned once a suitable one is available.
+Requires Zig `0.17.1`.
 
 ```sh
 zig build -Doptimize=fast

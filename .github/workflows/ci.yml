@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  ZIG_VERSION: 0.18.0-dev.1452+1261d08ff
+  ZIG_VERSION: 0.17.1
 
 jobs:
   test:
