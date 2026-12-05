@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: 0.18.0-dev.1452+1261d08ff
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Build and package all targets
+        run: ./scripts/package.sh "${GITHUB_REF_NAME#v}"
+      - name: Generate Homebrew formula
+        run: ./scripts/formula.sh "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" dist/SHA256SUMS > dist/codebale.rb
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/SHA256SUMS --verify-tag --generate-notes
+      - uses: actions/upload-artifact@v7
+        with:
+          name: formula
+          path: dist/codebale.rb
+
+  homebrew:
+    needs: release
+    # Pre-release tags (v1.0.0-rc1) do not update the tap.
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+    steps:
+      - name: Warn when the tap token is missing
+        if: env.TAP_TOKEN == ''
+        run: echo "::warning::TAP_TOKEN secret is not set; the Homebrew tap was not updated."
+      - uses: actions/checkout@v7
+        if: env.TAP_TOKEN != ''
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-tap
+          token: ${{ secrets.TAP_TOKEN }}
+      - uses: actions/download-artifact@v8
+        if: env.TAP_TOKEN != ''
+        with:
+          name: formula
+          path: ${{ runner.temp }}/formula
+      - name: Commit formula
+        if: env.TAP_TOKEN != ''
+        run: |
+          mkdir -p Formula
+          cp "$RUNNER_TEMP/formula/codebale.rb" Formula/codebale.rb
+          git add Formula/codebale.rb
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "codebale ${GITHUB_REF_NAME#v}"
+          git push
