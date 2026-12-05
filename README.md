@@ -58,7 +58,7 @@ The tools use different default excludes and count tokens differently, so compar
 
 ## Building from source
 
-Requires Zig `0.18.0-dev.1452+1261d08ff`.
+Requires Zig `0.18.0-dev.1452+1261d08ff`. This is a development build: other versions may not compile the code, and old development builds can be removed from the download servers. Moving to a stable Zig release is planned once a suitable one is available.
 
 ```sh
 zig build -Doptimize=fast
@@ -76,7 +76,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The release workflow tests on Linux, macOS and Windows, builds six targets, publishes the GitHub release and updates the formula in the tap.
+The release workflow tests on Linux, macOS and Windows, builds six targets, publishes the GitHub release and updates the formula in the tap. Tags containing `-` (such as `v0.1.0-rc1`) are published as pre-releases and leave the tap unchanged.
 
 ## License
 
