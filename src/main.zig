@@ -96,8 +96,16 @@ fn parseArgs(arena: Allocator, args: []const []const u8, culprit: *[]const u8) A
                     .max_tokens => config.max_tokens = try parseCount(value),
                     .max_file_size => config.max_file_size = try parseCount(value),
                     .top => config.top = try parseCount(value),
-                    .jobs => config.jobs = try parseCount(value),
-                    .include => try config.include.append(arena, value),
+                    .jobs => {
+                        const n = try parseCount(value);
+                        if (n == 0) return error.InvalidValue;
+                        config.jobs = n;
+                    },
+                    // Patterns select; negation is not supported and would otherwise act as a plain match.
+                    .include => {
+                        if (value.len > 0 and value[0] == '!') return error.InvalidValue;
+                        try config.include.append(arena, value);
+                    },
                     .exclude => try config.exclude.append(arena, value),
                     else => unreachable,
                 }
@@ -148,6 +156,10 @@ pub fn main(init: std.process.Init) !u8 {
             std.log.err("--max-tokens is too small to hold even the file list; narrow with --include", .{});
             return 1;
         },
+        error.StreamTooLong => {
+            std.log.err("an ignore file is larger than 1 MiB and was not read; refusing to pack without its rules", .{});
+            return 1;
+        },
         else => {
             std.log.err("{t}", .{err});
             return 1;
@@ -183,13 +195,12 @@ fn run(io: Io, arena: Allocator, config: Config, stdout: *Io.File.Writer) !void 
     const plan = try pack.plan(arena, result.files, config.format, config.max_tokens);
 
     if (config.list) {
-        for (result.files, plan.included) |file, in| {
-            if (file.status != .text) continue;
-            try stdout.interface.print("{d:>8} {s} {s}\n", .{ file.tokens, if (in) " " else "-", file.path });
-        }
-        try stdout.interface.flush();
+        listFiles(&stdout.interface, result.files, plan.included) catch return ignoreBrokenPipe(stdout.err.?);
     } else if (config.output) |path| {
-        var file = try Io.Dir.cwd().createFile(io, path, .{});
+        var file = Io.Dir.cwd().createFile(io, path, .{}) catch |err| {
+            std.log.err("cannot create {s}", .{path});
+            return err;
+        };
         defer file.close(io);
         var buffer: [64 * 1024]u8 = undefined;
         var writer: Io.File.Writer = .initStreaming(file, io, &buffer);
@@ -201,6 +212,16 @@ fn run(io: Io, arena: Allocator, config: Config, stdout: *Io.File.Writer) !void 
     }
 
     if (!config.quiet) try summarize(io, arena, config, result, plan);
+}
+
+fn listFiles(w: *Io.Writer, files: []const scan.File, included: []const bool) Io.Writer.Error!void {
+    for (files, included) |file, in| {
+        if (file.status != .text) continue;
+        try w.print("{d:>8} {s} ", .{ file.tokens, if (in) " " else "-" });
+        try pack.writePath(w, file.path, false);
+        try w.writeByte('\n');
+    }
+    try w.flush();
 }
 
 /// `codebale | head` is not a failure.
@@ -231,7 +252,9 @@ fn summarize(io: Io, arena: Allocator, config: Config, result: scan.Result, plan
         std.mem.sort(scan.File, sorted, {}, moreTokens);
         try w.writeAll("largest files:\n");
         for (sorted[0..@min(config.top, sorted.len)]) |file| {
-            try w.print("{d:>8}  {s}\n", .{ file.tokens, file.path });
+            try w.print("{d:>8}  ", .{file.tokens});
+            try pack.writePath(w, file.path, false);
+            try w.writeByte('\n');
         }
     }
     try w.flush();
@@ -253,6 +276,9 @@ test "argument parsing" {
     try std.testing.expectError(error.UnknownOption, parseArgs(arena, &.{"--nope"}, &culprit));
     try std.testing.expectError(error.MissingValue, parseArgs(arena, &.{"-o"}, &culprit));
     try std.testing.expectError(error.InvalidValue, parseArgs(arena, &.{ "-t", "abc" }, &culprit));
+    try std.testing.expectError(error.InvalidValue, parseArgs(arena, &.{ "-i", "!a.txt" }, &culprit));
+    try std.testing.expectError(error.InvalidValue, parseArgs(arena, &.{ "-j", "0" }, &culprit));
+    try std.testing.expectEqual(std.math.maxInt(usize), (try parseArgs(arena, &.{ "--max-file-size", "18446744073709551615" }, &culprit)).max_file_size);
 }
 
 test {

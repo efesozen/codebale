@@ -57,7 +57,9 @@ pub const RuleSet = struct {
 
     /// `text` and `base` must outlive the set.
     pub fn addFile(set: *RuleSet, gpa: Allocator, base: []const u8, text: []const u8) Allocator.Error!void {
-        var lines = std.mem.splitScalar(u8, text, '\n');
+        // git skips a UTF-8 byte order mark; without this the first rule never matches.
+        const body = if (std.mem.startsWith(u8, text, "\xEF\xBB\xBF")) text[3..] else text;
+        var lines = std.mem.splitScalar(u8, body, '\n');
         while (lines.next()) |line| {
             if (Rule.parse(base, line)) |rule| try set.rules.append(gpa, rule);
         }
@@ -140,6 +142,13 @@ fn matchOne(pattern: []const u8, c: u8) ?usize {
             var found = false;
             var first = true;
             while (i < pattern.len and (first or pattern[i] != ']')) : (first = false) {
+                if (pattern[i] == '[' and i + 1 < pattern.len and pattern[i + 1] == ':') {
+                    if (std.mem.findPos(u8, pattern, i + 2, ":]")) |end| {
+                        if (inClass(pattern[i + 2 .. end], c)) found = true;
+                        i = end + 2;
+                        continue;
+                    }
+                }
                 if (i + 2 < pattern.len and pattern[i + 1] == '-' and pattern[i + 2] != ']') {
                     if (c >= pattern[i] and c <= pattern[i + 2]) found = true;
                     i += 3;
@@ -155,6 +164,26 @@ fn matchOne(pattern: []const u8, c: u8) ?usize {
     }
 }
 
+/// POSIX character classes such as `[[:alpha:]]`. Unknown names match nothing.
+fn inClass(name: []const u8, c: u8) bool {
+    const Class = enum { alnum, alpha, blank, cntrl, digit, graph, lower, print, punct, space, upper, xdigit };
+    const class = std.meta.stringToEnum(Class, name) orelse return false;
+    return switch (class) {
+        .alnum => std.ascii.isAlphanumeric(c),
+        .alpha => std.ascii.isAlphabetic(c),
+        .blank => c == ' ' or c == '\t',
+        .cntrl => std.ascii.isControl(c),
+        .digit => std.ascii.isDigit(c),
+        .graph => std.ascii.isPrint(c) and c != ' ',
+        .lower => std.ascii.isLower(c),
+        .print => std.ascii.isPrint(c),
+        .punct => std.ascii.isPrint(c) and c != ' ' and !std.ascii.isAlphanumeric(c),
+        .space => std.ascii.isWhitespace(c),
+        .upper => std.ascii.isUpper(c),
+        .xdigit => std.ascii.isHex(c),
+    };
+}
+
 test "segment wildcards" {
     const expect = std.testing.expect;
     try expect(matchSegment("*.zig", "main.zig"));
@@ -164,6 +193,25 @@ test "segment wildcards" {
     try expect(!matchSegment("[!a-c]x", "bx"));
     try expect(matchSegment("\\*", "*"));
     try expect(matchSegment("*a*b*", "xxayybzz"));
+}
+
+test "posix classes" {
+    const expect = std.testing.expect;
+    try expect(matchSegment("[[:alpha:]]x", "bx"));
+    try expect(!matchSegment("[[:alpha:]]x", "1x"));
+    try expect(matchSegment("[[:digit:]_]", "_"));
+    try expect(matchSegment("[![:digit:]]", "a"));
+    try expect(!matchSegment("[![:digit:]]", "7"));
+    try expect(matchSegment("[[:upper:][:digit:]]", "Q"));
+    try expect(!matchSegment("[[:nope:]]", "a"));
+}
+
+test "byte order mark does not hide the first rule" {
+    const gpa = std.testing.allocator;
+    var set: RuleSet = .{};
+    defer set.rules.deinit(gpa);
+    try set.addFile(gpa, "", "\xEF\xBB\xBFprivate.txt\n");
+    try std.testing.expect(set.isIgnored("private.txt", false));
 }
 
 test "double star" {

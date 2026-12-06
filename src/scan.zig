@@ -25,16 +25,17 @@ pub const Options = struct {
     output_inode: ?Io.File.INode = null,
 };
 
-/// Noise for a model, or likely secrets.
+/// Noise for a model, or likely secrets. Matched case-insensitively, so the
+/// patterns are written in lower case.
 const default_excludes =
-    \\.DS_Store
+    \\.ds_store
     \\node_modules/
     \\.zig-cache/
     \\zig-out/
     \\package-lock.json
     \\pnpm-lock.yaml
     \\yarn.lock
-    \\Cargo.lock
+    \\cargo.lock
     \\poetry.lock
     \\uv.lock
     \\go.sum
@@ -42,11 +43,41 @@ const default_excludes =
     \\*.map
     \\.env
     \\.env.*
+    \\*.env
     \\!.env.example
+    \\!.env.sample
+    \\!.env.template
+    \\.envrc
     \\*.pem
     \\*.key
+    \\*.p12
+    \\*.pfx
+    \\*.jks
+    \\*.keystore
+    \\*.kdbx
     \\id_rsa
+    \\id_dsa
+    \\id_ecdsa
     \\id_ed25519
+    \\.npmrc
+    \\.netrc
+    \\.pypirc
+    \\.git-credentials
+    \\.htpasswd
+    \\.aws/
+    \\.kube/
+    \\.ssh/
+    \\.gnupg/
+    \\**/.docker/config.json
+    \\credentials.json
+    \\service-account*.json
+    \\*.tfstate
+    \\*.tfstate.*
+    \\*.tfvars
+    \\secrets.json
+    \\secrets.yaml
+    \\secrets.yml
+    \\secrets.toml
     \\
 ;
 
@@ -63,13 +94,16 @@ const Walker = struct {
     prefix: []const u8 = "",
     files: std.ArrayList(File) = .empty,
     unreadable_dirs: usize = 0,
+    /// Lower-cased copy of the path being checked against `default_rules`.
+    lower_buf: [4096]u8 = undefined,
 
     fn loadIgnore(w: *Walker, dir: Io.Dir, name: []const u8, base: []const u8) !void {
         const text = dir.readFileAlloc(w.io, name, w.arena, .limited(1 << 20)) catch |err| switch (err) {
             error.FileNotFound, error.NotDir => return,
+            // Carrying on without the rules would pack files the user meant to exclude.
             else => {
                 std.log.warn("cannot read {s}{s}: {t}", .{ base, name, err });
-                return;
+                return err;
             },
         };
         try w.git_rules.addFile(w.arena, base, text);
@@ -126,7 +160,8 @@ const Walker = struct {
             const path = try std.mem.concat(w.arena, u8, &.{ rel, entry.name });
             const full = try std.mem.concat(w.arena, u8, &.{ w.prefix, path });
             if (w.git_rules.isIgnored(full, is_dir)) continue;
-            if (w.default_rules.isIgnored(path, is_dir)) continue;
+            const lowered = if (path.len <= w.lower_buf.len) std.ascii.lowerString(w.lower_buf[0..path.len], path) else path;
+            if (w.default_rules.isIgnored(lowered, is_dir)) continue;
             if (w.user_rules.isIgnored(path, is_dir)) continue;
 
             if (is_dir) {
@@ -195,7 +230,7 @@ const LoadJob = struct {
             return;
         }
         var reader = handle.reader(job.io, &.{});
-        const content = reader.interface.allocRemaining(job.arena, .limited(job.options.max_file_size + 1)) catch |err| switch (err) {
+        const content = reader.interface.allocRemaining(job.arena, .limited(job.options.max_file_size +| 1)) catch |err| switch (err) {
             error.ReadFailed => return reader.err.?,
             else => |e| return e,
         };
@@ -290,4 +325,77 @@ test "scan honours nested gitignore and parent repository rules" {
     try std.testing.expectEqualStrings(".gitignore", result.files[0].path);
     try std.testing.expectEqualStrings("keep.txt", result.files[1].path);
     try std.testing.expectEqualStrings("hello", result.files[1].content);
+}
+
+fn writeTree(tmp: *std.testing.TmpDir, names: []const []const u8) !void {
+    const io = std.testing.io;
+    try tmp.dir.createDirPath(io, "repo/.git");
+    for (names) |name| {
+        const path = try std.fmt.allocPrint(std.testing.allocator, "repo/{s}", .{name});
+        defer std.testing.allocator.free(path);
+        if (std.fs.path.dirname(path)) |parent| try tmp.dir.createDirPath(io, parent);
+        try tmp.dir.writeFile(io, .{ .sub_path = path, .data = "x" });
+    }
+}
+
+test "default excludes cover common secrets whatever their case" {
+    const io = std.testing.io;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+
+    const secret = [_][]const u8{
+        ".env",             ".ENV",                 ".env.local",        "prod.env",              ".envrc",
+        ".npmrc",           ".netrc",               ".pypirc",           ".git-credentials",      "id_rsa",
+        "ID_RSA",           "id_ecdsa",             "cert.p12",          "cert.pfx",              "store.jks",
+        "SERVER.PEM",       "server.key",           ".aws/credentials",  ".ssh/config",           ".kube/config",
+        "credentials.json", "service-account.json", "terraform.tfstate", "a/b/Node_Modules/x.js", "sub/.docker/config.json",
+        "secrets.yaml",     ".htpasswd",
+    };
+    const keep = [_][]const u8{ ".env.example", "README.md", "src/main.zig", "src/secrets.rs", "docs/aws.md" };
+    try writeTree(&tmp, &secret);
+    try writeTree(&tmp, &keep);
+
+    var root = try tmp.dir.openDir(io, "repo", .{ .iterate = true });
+    defer root.close(io);
+    const result = try scan(io, arena_state.allocator(), root, .{});
+    var names: std.ArrayList([]const u8) = .empty;
+    defer names.deinit(std.testing.allocator);
+    for (result.files) |file| try names.append(std.testing.allocator, file.path);
+    const expected = [_][]const u8{ ".env.example", "README.md", "docs/aws.md", "src/main.zig", "src/secrets.rs" };
+    try std.testing.expectEqual(expected.len, names.items.len);
+    for (expected, names.items) |want, got| try std.testing.expectEqualStrings(want, got);
+}
+
+test "an unreadable ignore file stops the scan instead of packing everything" {
+    const io = std.testing.io;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+
+    try tmp.dir.createDirPath(io, "repo/.git");
+    const big = try std.testing.allocator.alloc(u8, (1 << 20) + 16);
+    defer std.testing.allocator.free(big);
+    @memset(big, '#');
+    try tmp.dir.writeFile(io, .{ .sub_path = "repo/.gitignore", .data = big });
+    try tmp.dir.writeFile(io, .{ .sub_path = "repo/private.txt", .data = "x" });
+
+    var root = try tmp.dir.openDir(io, "repo", .{ .iterate = true });
+    defer root.close(io);
+    try std.testing.expectError(error.StreamTooLong, scan(io, arena_state.allocator(), root, .{}));
+}
+
+test "the largest possible size limit does not overflow" {
+    const io = std.testing.io;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(io, .{ .sub_path = "a.txt", .data = "hello" });
+    const result = try scan(io, arena_state.allocator(), tmp.dir, .{ .use_gitignore = false, .max_file_size = std.math.maxInt(usize) });
+    try std.testing.expectEqual(1, result.files.len);
+    try std.testing.expectEqual(.text, result.files[0].status);
 }

@@ -20,8 +20,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: mlugg/setup-zig@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         with:
           version: ${{ env.ZIG_VERSION }}
       - name: Build and package all targets
@@ -35,7 +35,7 @@ jobs:
           flags=(--verify-tag --generate-notes)
           if [[ $GITHUB_REF_NAME == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/SHA256SUMS "${flags[@]}"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: formula
           path: dist/codebale.rb
@@ -51,12 +51,12 @@ jobs:
       - name: Warn when the tap token is missing
         if: env.TAP_TOKEN == ''
         run: echo "::warning::TAP_TOKEN secret is not set; the Homebrew tap was not updated."
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: env.TAP_TOKEN != ''
         with:
           repository: ${{ github.repository_owner }}/homebrew-tap
           token: ${{ secrets.TAP_TOKEN }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: env.TAP_TOKEN != ''
         with:
           name: formula

@@ -23,7 +23,7 @@ Run `codebale --help` for every option.
 ## What it does
 
 - Applies nested `.gitignore` files, the parent repository's rules, `.git/info/exclude` and `.codebaleignore`.
-- Skips lock files, `node_modules`, `.env` and key files, binaries, and files over 1 MiB.
+- Skips lock files, `node_modules`, `.env` files, private keys, credential files for common cloud and package tools (matched by file name, ignoring case), binaries, and files over 1 MiB.
 - Writes XML, Markdown or plain text.
 - Fits the output to a token budget, preferring READMEs, manifests and shallow files.
 
@@ -33,13 +33,13 @@ Packing the `lib` directory of a Zig installation (19,136 files packed, 168.7 MB
 
 | Median time | Min–max | Peak memory |
 |---|---|---|
-| 0.51 s | 0.45–1.09 s | 200 MB |
+| 0.55 s | 0.49–0.60 s | 200 MB |
 
-Apple M1 Pro, macOS 26.5.1, release build with Zig 0.17.1, 10 runs after one warm-up run (warm file cache). The first, cold run can take several seconds.
+Apple M1 Pro, macOS 26.5.1, release build (ReleaseSafe) with Zig 0.17.1, 10 runs after one warm-up run (warm file cache). The first, cold run can take several seconds.
 
 | Target (aarch64 macOS / x86_64 Linux / x86_64 Windows) | Binary size |
 |---|---|
-| Uncompressed | 306 KB / 367 KB / 652 KB |
+| Uncompressed | 355 KB / 460 KB / 726 KB |
 
 To measure on your own code, including `repomix` and `code2prompt` if they are on your `PATH`:
 
@@ -54,14 +54,15 @@ The tools use different default excludes and count tokens differently, so compar
 - Token counts are a heuristic estimate that has not been calibrated against a real tokenizer. Leave headroom in `--max-tokens`.
 - Secret filtering is by file name only. Keys written inside source files end up in the output.
 - The global gitignore is not read, and tracked files that match an ignore rule are left out.
-- File contents are not XML-escaped.
+- File contents are written as they are, not XML-escaped, so a file can contain text that looks like markup. File names are escaped.
+- An ignore file that cannot be read, or is larger than 1 MiB, stops the run instead of being skipped.
 
 ## Building from source
 
 Requires Zig `0.17.1`.
 
 ```sh
-zig build -Doptimize=fast
+zig build -Doptimize=safe
 zig build test
 ```
 

@@ -9,7 +9,7 @@ mkdir -p dist/stage
 targets=(aarch64-macos x86_64-macos aarch64-linux-musl x86_64-linux-musl aarch64-windows x86_64-windows)
 for target in "${targets[@]}"; do
   prefix=dist/stage/$target
-  zig build -Doptimize=fast -Dtarget="$target" -Dcpu=baseline -Dversion="$version" -p "$prefix"
+  zig build -Doptimize=safe -Dtarget="$target" -Dcpu=baseline -Dversion="$version" -p "$prefix"
   name=codebale-$version-${target%-musl}
   case $target in
     *windows) (cd "$prefix/bin" && zip -q "../../../$name.zip" codebale.exe) ;;

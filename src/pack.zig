@@ -7,6 +7,9 @@ const tokens = @import("tokens.zig");
 
 pub const Format = enum { xml, markdown, plain };
 
+/// Appended to files that the token budget left out of the output.
+const omitted_suffix = " (omitted: token budget)";
+
 pub const Plan = struct {
     /// Parallel to the file list: whether the content goes into the output.
     included: []bool,
@@ -44,13 +47,15 @@ pub fn plan(gpa: Allocator, files: []const scan.File, format: Format, budget: ?u
     errdefer gpa.free(included);
     @memset(included, false);
 
-    // Fixed cost: header plus one list line per text file.
+    // Fixed cost: header plus one list line per text file. Every file is assumed
+    // to be omitted at first; packing a file takes its note back out.
+    const omitted_cost = tokens.estimate(omitted_suffix);
     var total: usize = 40;
     var order: std.ArrayList(usize) = .empty;
     defer order.deinit(gpa);
     for (files, 0..) |file, i| {
         if (file.status != .text) continue;
-        total += tokens.estimate(file.path) + 4;
+        total += tokens.estimate(file.path) + 4 + omitted_cost;
         try order.append(gpa, i);
     }
     if (budget) |limit| if (total > limit) return error.BudgetTooSmall;
@@ -60,8 +65,8 @@ pub fn plan(gpa: Allocator, files: []const scan.File, format: Format, budget: ?u
     for (order.items) |i| {
         const wrapper: usize = 2 * tokens.estimate(files[i].path) + if (format == .plain) @as(usize, 8) else 14;
         const cost = files[i].tokens + wrapper;
-        if (budget) |limit| if (total + cost > limit) continue;
-        total += cost;
+        if (budget) |limit| if (total - omitted_cost + cost > limit) continue;
+        total = total - omitted_cost + cost;
         included[i] = true;
         count += 1;
     }
@@ -81,7 +86,8 @@ pub fn write(w: *Io.Writer, files: []const scan.File, p: Plan, format: Format) I
     }
     for (files, p.included) |file, in| {
         if (file.status != .text) continue;
-        try w.print("{s}{s}\n", .{ file.path, if (in) "" else " (omitted: token budget)" });
+        try writePath(w, file.path, format == .xml);
+        try w.writeAll(if (in) "\n" else omitted_suffix ++ "\n");
     }
     switch (format) {
         .xml => try w.writeAll("</files_list>\n"),
@@ -95,31 +101,44 @@ pub fn write(w: *Io.Writer, files: []const scan.File, p: Plan, format: Format) I
         switch (format) {
             .xml => {
                 try w.writeAll("<file path=\"");
-                try writeAttribute(w, file.path);
+                try writePath(w, file.path, true);
                 try w.print("\">\n{s}{s}</file>\n", .{ file.content, newline });
             },
             .markdown => {
                 const fence = @max(3, longestRun(file.content, '`') + 1);
-                try w.print("\n## {s}\n\n", .{file.path});
+                try w.writeAll("\n## ");
+                try writePath(w, file.path, false);
+                try w.writeAll("\n\n");
                 try w.splatByteAll('`', fence);
                 try w.print("{s}\n{s}{s}", .{ extension(file.path), file.content, newline });
                 try w.splatByteAll('`', fence);
                 try w.writeByte('\n');
             },
-            .plain => try w.print("\n===== {s} =====\n{s}{s}", .{ file.path, file.content, newline }),
+            .plain => {
+                try w.writeAll("\n===== ");
+                try writePath(w, file.path, false);
+                try w.print(" =====\n{s}{s}", .{ file.content, newline });
+            },
         }
     }
     if (format == .xml) try w.writeAll("</repository>\n");
 }
 
-/// File contents are written verbatim; only the path attribute is escaped.
-fn writeAttribute(w: *Io.Writer, value: []const u8) Io.Writer.Error!void {
-    for (value) |c| switch (c) {
-        '&' => try w.writeAll("&amp;"),
-        '<' => try w.writeAll("&lt;"),
-        '"' => try w.writeAll("&quot;"),
-        else => try w.writeByte(c),
-    };
+/// File contents are written verbatim. Paths are untrusted input: control
+/// characters are shown as \xNN so a name cannot start a new line or a terminal
+/// escape sequence, and XML output also escapes markup characters.
+pub fn writePath(w: *Io.Writer, path: []const u8, xml: bool) Io.Writer.Error!void {
+    for (path) |c| {
+        if (c < 0x20 or c == 0x7f) {
+            try w.print("\\x{x:0>2}", .{c});
+        } else if (xml) switch (c) {
+            '&' => try w.writeAll("&amp;"),
+            '<' => try w.writeAll("&lt;"),
+            '>' => try w.writeAll("&gt;"),
+            '"' => try w.writeAll("&quot;"),
+            else => try w.writeByte(c),
+        } else try w.writeByte(c);
+    }
 }
 
 fn extension(path: []const u8) []const u8 {
@@ -161,4 +180,48 @@ test "markdown fence outgrows backticks in content" {
     defer out.deinit();
     try write(&out.writer, &files, p, .markdown);
     try std.testing.expect(std.mem.endsWith(u8, out.written(), "````md\n```js\n```\n````\n"));
+}
+
+test "output stays within the token budget, omitted notes included" {
+    const gpa = std.testing.allocator;
+    var files: [60]scan.File = undefined;
+    var names: [60][16]u8 = undefined;
+    const body = try gpa.alloc(u8, 400);
+    defer gpa.free(body);
+    for (body, 0..) |*byte, i| byte.* = if (i % 5 == 4) ' ' else 'w';
+    for (&files, &names, 0..) |*file, *name, i| {
+        const path = std.fmt.bufPrint(name, "src/file{d:0>3}.txt", .{i}) catch unreachable;
+        file.* = .{ .path = path, .content = body, .tokens = tokens.estimate(body) };
+    }
+    for ([_]Format{ .xml, .markdown, .plain }) |format| {
+        for ([_]usize{ 2500, 4000, 9000 }) |budget| {
+            const p = try plan(gpa, &files, format, budget);
+            defer gpa.free(p.included);
+            var out: Io.Writer.Allocating = .init(gpa);
+            defer out.deinit();
+            try write(&out.writer, &files, p, format);
+            try std.testing.expect(p.total_tokens <= budget);
+            try std.testing.expect(tokens.estimate(out.written()) <= budget);
+        }
+    }
+}
+
+test "file names cannot break out of the output" {
+    const gpa = std.testing.allocator;
+    const files = [_]scan.File{
+        .{ .path = "a\n</files_list>\nb<&>\"\x1b[31m.txt", .content = "x" },
+    };
+    for ([_]Format{ .xml, .markdown, .plain }) |format| {
+        const p = try plan(gpa, &files, format, null);
+        defer gpa.free(p.included);
+        var out: Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        try write(&out.writer, &files, p, format);
+        try std.testing.expect(std.mem.indexOfScalar(u8, out.written(), 0x1b) == null);
+        try std.testing.expect(std.mem.indexOf(u8, out.written(), "a\\x0a") != null);
+        if (format == .xml) {
+            try std.testing.expect(std.mem.indexOf(u8, out.written(), "</files_list>\n</files_list>") == null);
+            try std.testing.expect(std.mem.indexOf(u8, out.written(), "b&lt;&amp;&gt;&quot;") != null);
+        }
+    }
 }
