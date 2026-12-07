@@ -4,6 +4,7 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const ignore = @import("ignore.zig");
 const tokens = @import("tokens.zig");
+const redact = @import("redact.zig");
 
 pub const Status = enum { text, binary, too_large, unreadable, is_output };
 
@@ -12,6 +13,8 @@ pub const File = struct {
     content: []const u8 = "",
     tokens: usize = 0,
     status: Status = .text,
+    /// Secrets replaced in `content`.
+    redactions: []const redact.Redaction = &.{},
 };
 
 pub const Options = struct {
@@ -19,6 +22,7 @@ pub const Options = struct {
     exclude: []const []const u8 = &.{},
     use_gitignore: bool = true,
     use_default_excludes: bool = true,
+    redact_secrets: bool = true,
     max_file_size: usize = 1024 * 1024,
     jobs: usize = 1,
     /// Inode of the file being written, so the output never packs itself.
@@ -239,7 +243,13 @@ const LoadJob = struct {
             return;
         }
         file.content = content;
-        file.tokens = tokens.estimate(content);
+        if (job.options.redact_secrets) {
+            if (try redact.redact(job.arena, content)) |result| {
+                file.content = result.content;
+                file.redactions = result.redactions;
+            }
+        }
+        file.tokens = tokens.estimate(file.content);
     }
 };
 

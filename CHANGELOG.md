@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Well-known key formats inside files are replaced with `[REDACTED <kind>]`
+  and reported on stderr with file and line: AWS access key IDs, GitHub,
+  GitLab and Slack tokens, Stripe secret keys, Google, OpenAI and Anthropic
+  API keys, and PEM private keys, including keys stored with escaped newlines
+  in JSON credential files. `--no-redact` turns this off.
+
 ### Changed
 
 - XML output puts file contents in CDATA sections, so a file that contains

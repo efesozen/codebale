@@ -62,6 +62,7 @@ packed 2 files, ~164 tokens (estimate)
 
 - Applies nested `.gitignore` files, the parent repository's rules, `.git/info/exclude` and `.codebaleignore`.
 - Skips lock files, `node_modules`, `.env` files, private keys, credential files for common cloud and package tools (matched by file name, ignoring case), binaries, and files over 1 MiB.
+- Replaces well-known key formats found inside files (AWS, GitHub, GitLab, Slack, Stripe, Google, OpenAI and Anthropic keys, and PEM private keys) with `[REDACTED <kind>]`, and reports each one on stderr with file and line. `--no-redact` turns this off.
 - Writes XML, Markdown or plain text. XML output is well-formed: file contents go in CDATA sections, so a file cannot close its own element.
 - Fits the output to a token budget, preferring READMEs, manifests and shallow files.
 
@@ -90,7 +91,7 @@ The tools use different default excludes and count tokens differently, so compar
 ## Limitations
 
 - Token counts are a heuristic estimate that has not been calibrated against a real tokenizer. Leave headroom in `--max-tokens`.
-- Secret filtering is by file name only. Keys written inside source files end up in the output.
+- Secret filtering covers file names and the key formats listed above. Passwords, database URLs, AWS secret access keys and other secrets without a distinctive format end up in the output. See [SECURITY.md](SECURITY.md).
 - The global gitignore is not read, and tracked files that match an ignore rule are left out.
 - Contents are written as they are. The XML output is not well-formed if a file contains invalid UTF-8 or control characters other than tab, line feed and carriage return.
 - An ignore file that cannot be read, or is larger than 1 MiB, stops the run instead of being skipped.
