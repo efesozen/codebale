@@ -1,5 +1,7 @@
 # codebale
 
+[![CI](https://github.com/efesozen/codebale/actions/workflows/ci.yml/badge.svg)](https://github.com/efesozen/codebale/actions/workflows/ci.yml)
+
 Pack a codebase into one prompt-ready file for local LLMs and AI agents. A single native binary written in Zig, with no runtime dependencies.
 
 ## Install
@@ -19,6 +21,42 @@ codebale ~/project -i 'src/' -e '*.test.ts' --list
 ```
 
 Run `codebale --help` for every option.
+
+## Example
+
+A small project with a `README.md`, `src/main.zig` and a `.env` file:
+
+```console
+$ codebale hello
+<repository>
+<files_list>
+README.md
+src/main.zig
+</files_list>
+<file path="README.md">
+# hello
+
+Prints a greeting.
+</file>
+<file path="src/main.zig">
+const std = @import("std");
+
+pub fn main() void {
+    std.debug.print("hello\n", .{});
+}
+</file>
+</repository>
+packed 2 files, ~150 tokens (estimate)
+```
+
+The `.env` file is skipped by default. The last line goes to stderr, so `codebale hello > context.xml` writes only the packed files. To see what would be packed, with estimated tokens per file:
+
+```console
+$ codebale hello --list
+       9   README.md
+      41   src/main.zig
+packed 2 files, ~150 tokens (estimate)
+```
 
 ## What it does
 
@@ -78,6 +116,10 @@ git push origin v0.1.0
 ```
 
 The release workflow tests on Linux, macOS and Windows, builds six targets, publishes the GitHub release and updates the formula in the tap. Tags containing `-` (such as `v0.1.0-rc1`) are published as pre-releases and leave the tap unchanged.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 

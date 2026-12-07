@@ -1,0 +1,32 @@
+# Contributing to codebale
+
+Thanks for helping. Bug reports, fixes and small improvements are welcome.
+
+## Before you start
+
+- For a bug, open an issue with the command you ran, what you expected and what happened. A small directory that reproduces it helps most.
+- For a new feature or a larger change, open an issue first so we can agree on the approach before you write the code.
+- Report security problems privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## Building and testing
+
+You need Zig `0.17.1`.
+
+```sh
+zig build                     # debug build in zig-out/bin
+zig build test --summary all  # run the tests
+zig fmt build.zig src         # format the code
+zig build -Doptimize=safe     # release build, as shipped
+```
+
+CI runs `zig fmt --check`, the tests and a smoke test on Linux, macOS and Windows.
+
+## Pull requests
+
+- Keep each pull request to one change, and explain why it is needed.
+- Add a test for every bug fix and every new behaviour.
+- Run `zig fmt` and `zig build test` before pushing.
+- Do not add dependencies; codebale builds with the Zig standard library only.
+- Update `README.md` when you change options, defaults or output.
+
+By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
