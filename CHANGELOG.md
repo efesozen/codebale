@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 
 - Well-known key formats inside files are replaced with `[REDACTED <kind>]`
@@ -41,5 +43,6 @@ First release.
 - Prebuilt binaries for macOS, Linux and Windows (aarch64 and x86_64), and a
   Homebrew tap: `brew install efesozen/tap/codebale`.
 
-[Unreleased]: https://github.com/efesozen/codebale/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/efesozen/codebale/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/efesozen/codebale/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/efesozen/codebale/releases/tag/v0.1.0
