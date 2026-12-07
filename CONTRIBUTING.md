@@ -28,18 +28,22 @@ CI runs `zig fmt --check`, the tests and a smoke test on Linux, macOS and Window
 - Run `zig fmt` and `zig build test` before pushing.
 - Do not add dependencies; codebale builds with the Zig standard library only.
 - Update `README.md` when you change options, defaults or output.
+- Add a line under `Unreleased` in `CHANGELOG.md` for changes users will notice.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
 
 ## Releasing (maintainers)
 
+Steps 1 and 2 are already done for `efesozen/codebale`; they are needed only for a fork.
+
 1. Create a public repository named `homebrew-tap` under the same owner, with at least one commit.
 2. Create a fine-grained token with *Contents: read and write* on that repository only, and save it in this repository as the `TAP_TOKEN` secret.
-3. Push a version tag:
+3. In `CHANGELOG.md`, rename `Unreleased` to the new version and date, add an empty `Unreleased` section, and update the links at the bottom. Set the same version in `build.zig.zon` and in the default of the `version` option in `build.zig`.
+4. Commit, then push a version tag:
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag -a v0.2.0 -m "codebale 0.2.0"
+git push origin v0.2.0
 ```
 
 The release workflow tests on Linux, macOS and Windows, builds six targets, publishes the GitHub release and updates the formula in the tap. Tags containing `-` (such as `v0.1.0-rc1`) are published as pre-releases and leave the tap unchanged.

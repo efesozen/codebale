@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-07
+
+First release.
+
+### Added
+
+- Pack a directory into one XML, Markdown or plain text file (`-f`).
+- Apply nested `.gitignore` files, the parent repository's rules,
+  `.git/info/exclude` and `.codebaleignore`.
+- Skip lock files, `node_modules`, `.env` files, private keys, credential files
+  for common cloud and package tools, binaries and files over 1 MiB by default
+  (`--no-default-excludes`, `--max-file-size`).
+- Fit the output to a token budget (`-t 32k`), preferring READMEs, manifests
+  and shallow files.
+- Filter paths with `-i` and `-e` globs.
+- List estimated tokens per file (`--list`) and report the largest files
+  (`--top`).
+- Read files in parallel (`-j`).
+- Prebuilt binaries for macOS, Linux and Windows (aarch64 and x86_64), and a
+  Homebrew tap: `brew install efesozen/tap/codebale`.
+
+[Unreleased]: https://github.com/efesozen/codebale/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/efesozen/codebale/releases/tag/v0.1.0
