@@ -30,3 +30,16 @@ CI runs `zig fmt --check`, the tests and a smoke test on Linux, macOS and Window
 - Update `README.md` when you change options, defaults or output.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
+
+## Releasing (maintainers)
+
+1. Create a public repository named `homebrew-tap` under the same owner, with at least one commit.
+2. Create a fine-grained token with *Contents: read and write* on that repository only, and save it in this repository as the `TAP_TOKEN` secret.
+3. Push a version tag:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow tests on Linux, macOS and Windows, builds six targets, publishes the GitHub release and updates the formula in the tap. Tags containing `-` (such as `v0.1.0-rc1`) are published as pre-releases and leave the tap unchanged.

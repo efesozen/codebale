@@ -8,7 +8,7 @@ Security fixes go into the latest release only.
 
 Please do not open a public issue. Use GitHub's private vulnerability reporting instead: on the repository's **Security** tab, choose **Report a vulnerability**.
 
-Include the codebale version (`codebale --version`), your operating system, the command you ran and, if possible, a small directory that reproduces the problem. You should get a first reply within a week.
+Include the codebale version (`codebale --version`), your operating system, the command you ran and, if possible, a small directory that reproduces the problem.
 
 ## What codebale protects, and what it does not
 
