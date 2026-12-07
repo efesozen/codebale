@@ -32,3 +32,9 @@ jobs:
           zig build -Doptimize=safe
           ./zig-out/bin/codebale --version
           ./zig-out/bin/codebale src --list | grep -q main.zig
+      - name: Release notes for the version in build.zig.zon
+        if: runner.os == 'Linux'
+        run: |
+          version=$(sed -n 's/^ *\.version = "\(.*\)",$/\1/p' build.zig.zon)
+          ./scripts/release-notes.sh "$version" "$GITHUB_REPOSITORY" | tee "$RUNNER_TEMP/notes.md"
+          grep -q '^### ' "$RUNNER_TEMP/notes.md"

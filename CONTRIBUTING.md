@@ -46,4 +46,4 @@ git tag -a v0.2.0 -m "codebale 0.2.0"
 git push origin v0.2.0
 ```
 
-The release workflow tests on Linux, macOS and Windows, builds six targets, publishes the GitHub release and updates the formula in the tap. Tags containing `-` (such as `v0.1.0-rc1`) are published as pre-releases and leave the tap unchanged.
+The release workflow takes the release notes from the version's section in `CHANGELOG.md` and stops if there is none, then tests on Linux, macOS and Windows, builds six targets, publishes the GitHub release and updates the formula in the tap. To preview the notes, run `./scripts/release-notes.sh 0.2.0 efesozen/codebale`. Tags containing `-` (such as `v0.3.0-rc1`) are published as pre-releases and leave the tap unchanged; without their own section they use `Unreleased`, which must not be empty.
