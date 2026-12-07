@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- The token estimate is calibrated against `o200k_base`, `cl100k_base` and
+  Qwen2.5 on open-source code in 16 languages. It used to come out about 30%
+  above the real count; it now comes out 10–17% above it, so `--max-tokens`
+  fits more files, while 80% of files are still estimated at 1.01 to 1.22
+  times their real count. `scripts/calibrate-tokens.py` measures the estimate
+  on any directory and can refit the weights.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

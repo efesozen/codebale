@@ -29,6 +29,7 @@ CI runs `zig fmt --check`, the tests and a smoke test on Linux, macOS and Window
 - Do not add dependencies; codebale builds with the Zig standard library only.
 - Update `README.md` when you change options, defaults or output.
 - Add a line under `Unreleased` in `CHANGELOG.md` for changes users will notice.
+- If you change `src/tokens.zig`, run `scripts/calibrate-tokens.py` on a few codebases before and after, and include both reports in the pull request.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
 

@@ -46,16 +46,16 @@ pub fn main() void {
 }
 ]]></file>
 </repository>
-packed 2 files, ~164 tokens (estimate)
+packed 2 files, ~146 tokens (estimate)
 ```
 
 The `.env` file is skipped by default. The last line goes to stderr, so `codebale hello > context.xml` writes only the packed files. To see what would be packed, with estimated tokens per file:
 
 ```console
 $ codebale hello --list
-       9   README.md
-      41   src/main.zig
-packed 2 files, ~164 tokens (estimate)
+       8   README.md
+      30   src/main.zig
+packed 2 files, ~146 tokens (estimate)
 ```
 
 ## What it does
@@ -90,7 +90,7 @@ The tools use different default excludes and count tokens differently, so compar
 
 ## Limitations
 
-- Token counts are a heuristic estimate that has not been calibrated against a real tokenizer. Leave headroom in `--max-tokens`.
+- Token counts are an estimate, not a real tokenizer. On open-source code in 16 languages it comes out 10–17% above the counts of `o200k_base`, `cl100k_base` and Qwen2.5 overall, and between 1.01 and 1.22 times the real count for 80% of files. Single files can be lower, mostly short configuration files full of unusual words, and prose in languages other than English, especially with `cl100k_base`. To measure on your own code, see `scripts/calibrate-tokens.py`.
 - Secret filtering covers file names and the key formats listed above. Passwords, database URLs, AWS secret access keys and other secrets without a distinctive format end up in the output. See [SECURITY.md](SECURITY.md).
 - The global gitignore is not read, and tracked files that match an ignore rule are left out.
 - Contents are written as they are. The XML output is not well-formed if a file contains invalid UTF-8 or control characters other than tab, line feed and carriage return.
