@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- XML output puts file contents in CDATA sections, so a file that contains
+  `</file>` or other markup can no longer break the structure, and XML parsers
+  can read the output. A `]]>` in a file is split across two sections.
+
 ## [0.1.0] - 2026-12-07
 
 First release.

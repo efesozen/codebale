@@ -33,20 +33,20 @@ $ codebale hello
 README.md
 src/main.zig
 </files_list>
-<file path="README.md">
+<file path="README.md"><![CDATA[
 # hello
 
 Prints a greeting.
-</file>
-<file path="src/main.zig">
+]]></file>
+<file path="src/main.zig"><![CDATA[
 const std = @import("std");
 
 pub fn main() void {
     std.debug.print("hello\n", .{});
 }
-</file>
+]]></file>
 </repository>
-packed 2 files, ~150 tokens (estimate)
+packed 2 files, ~164 tokens (estimate)
 ```
 
 The `.env` file is skipped by default. The last line goes to stderr, so `codebale hello > context.xml` writes only the packed files. To see what would be packed, with estimated tokens per file:
@@ -55,14 +55,14 @@ The `.env` file is skipped by default. The last line goes to stderr, so `codebal
 $ codebale hello --list
        9   README.md
       41   src/main.zig
-packed 2 files, ~150 tokens (estimate)
+packed 2 files, ~164 tokens (estimate)
 ```
 
 ## What it does
 
 - Applies nested `.gitignore` files, the parent repository's rules, `.git/info/exclude` and `.codebaleignore`.
 - Skips lock files, `node_modules`, `.env` files, private keys, credential files for common cloud and package tools (matched by file name, ignoring case), binaries, and files over 1 MiB.
-- Writes XML, Markdown or plain text.
+- Writes XML, Markdown or plain text. XML output is well-formed: file contents go in CDATA sections, so a file cannot close its own element.
 - Fits the output to a token budget, preferring READMEs, manifests and shallow files.
 
 ## Performance
@@ -92,7 +92,7 @@ The tools use different default excludes and count tokens differently, so compar
 - Token counts are a heuristic estimate that has not been calibrated against a real tokenizer. Leave headroom in `--max-tokens`.
 - Secret filtering is by file name only. Keys written inside source files end up in the output.
 - The global gitignore is not read, and tracked files that match an ignore rule are left out.
-- File contents are written as they are, not XML-escaped, so a file can contain text that looks like markup. File names are escaped.
+- Contents are written as they are. The XML output is not well-formed if a file contains invalid UTF-8 or control characters other than tab, line feed and carriage return.
 - An ignore file that cannot be read, or is larger than 1 MiB, stops the run instead of being skipped.
 
 ## Building from source

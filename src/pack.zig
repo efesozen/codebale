@@ -10,6 +10,13 @@ pub const Format = enum { xml, markdown, plain };
 /// Appended to files that the token budget left out of the output.
 const omitted_suffix = " (omitted: token budget)";
 
+/// XML output wraps each file's content in a CDATA section, so the content stays
+/// as it is and cannot close the element. A "]]>" in the content ends the section
+/// and opens a new one between "]]" and ">".
+const cdata_open = "<![CDATA[";
+const cdata_close = "]]>";
+const cdata_split = "]]" ++ cdata_close ++ cdata_open ++ ">";
+
 pub const Plan = struct {
     /// Parallel to the file list: whether the content goes into the output.
     included: []bool,
@@ -63,7 +70,13 @@ pub fn plan(gpa: Allocator, files: []const scan.File, format: Format, budget: ?u
     std.mem.sort(usize, order.items, files, byPriority);
     var count: usize = 0;
     for (order.items) |i| {
-        const wrapper: usize = 2 * tokens.estimate(files[i].path) + if (format == .plain) @as(usize, 8) else 14;
+        var wrapper: usize = 2 * tokens.estimate(files[i].path) + if (format == .plain) @as(usize, 8) else 14;
+        if (format == .xml) {
+            var splits: usize = 0;
+            var pos: usize = 0;
+            while (findCdataClose(files[i].content, pos)) |at| : (pos = at + cdata_close.len) splits += 1;
+            wrapper += tokens.estimate(cdata_open ++ cdata_close) + splits * (tokens.estimate(cdata_split) + 2);
+        }
         const cost = files[i].tokens + wrapper;
         if (budget) |limit| if (total - omitted_cost + cost > limit) continue;
         total = total - omitted_cost + cost;
@@ -102,7 +115,10 @@ pub fn write(w: *Io.Writer, files: []const scan.File, p: Plan, format: Format) I
             .xml => {
                 try w.writeAll("<file path=\"");
                 try writePath(w, file.path, true);
-                try w.print("\">\n{s}{s}</file>\n", .{ file.content, newline });
+                try w.writeAll("\">" ++ cdata_open ++ "\n");
+                try writeCdata(w, file.content);
+                try w.writeAll(newline);
+                try w.writeAll(cdata_close ++ "</file>\n");
             },
             .markdown => {
                 const fence = @max(3, longestRun(file.content, '`') + 1);
@@ -124,7 +140,28 @@ pub fn write(w: *Io.Writer, files: []const scan.File, p: Plan, format: Format) I
     if (format == .xml) try w.writeAll("</repository>\n");
 }
 
-/// File contents are written verbatim. Paths are untrusted input: control
+/// Finds "]]>" from `start`. Searches for ']' with the vectorized scalar search,
+/// which is much faster than a substring search on large outputs.
+fn findCdataClose(text: []const u8, start: usize) ?usize {
+    var pos = start;
+    while (std.mem.indexOfScalarPos(u8, text, pos, ']')) |at| {
+        if (std.mem.startsWith(u8, text[at..], cdata_close)) return at;
+        pos = at + 1;
+    }
+    return null;
+}
+
+fn writeCdata(w: *Io.Writer, content: []const u8) Io.Writer.Error!void {
+    var pos: usize = 0;
+    while (findCdataClose(content, pos)) |at| {
+        try w.writeAll(content[pos..at]);
+        try w.writeAll(cdata_split);
+        pos = at + cdata_close.len;
+    }
+    try w.writeAll(content[pos..]);
+}
+
+/// File contents are written verbatim (in XML, inside CDATA). Paths are untrusted input: control
 /// characters are shown as \xNN so a name cannot start a new line or a terminal
 /// escape sequence, and XML output also escapes markup characters.
 pub fn writePath(w: *Io.Writer, path: []const u8, xml: bool) Io.Writer.Error!void {
@@ -223,5 +260,41 @@ test "file names cannot break out of the output" {
             try std.testing.expect(std.mem.indexOf(u8, out.written(), "</files_list>\n</files_list>") == null);
             try std.testing.expect(std.mem.indexOf(u8, out.written(), "b&lt;&amp;&gt;&quot;") != null);
         }
+    }
+}
+
+test "xml content cannot close its element" {
+    const gpa = std.testing.allocator;
+    const files = [_]scan.File{
+        .{ .path = "a.txt", .content = "</file>\n</repository>\nx]]>y]]>]]>" },
+        .{ .path = "b.txt", .content = "plain\n" },
+    };
+    const p = try plan(gpa, &files, .xml, null);
+    defer gpa.free(p.included);
+    var out: Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try write(&out.writer, &files, p, .xml);
+    try std.testing.expectEqualStrings(
+        "<repository>\n<files_list>\na.txt\nb.txt\n</files_list>\n" ++
+            "<file path=\"a.txt\"><![CDATA[\n</file>\n</repository>\n" ++
+            "x]]]]><![CDATA[>y]]]]><![CDATA[>]]]]><![CDATA[>\n]]></file>\n" ++
+            "<file path=\"b.txt\"><![CDATA[\nplain\n]]></file>\n</repository>\n",
+        out.written(),
+    );
+}
+
+test "budget covers cdata splits" {
+    const gpa = std.testing.allocator;
+    const content = try gpa.alloc(u8, 3 * 400);
+    defer gpa.free(content);
+    for (0..400) |i| @memcpy(content[3 * i ..][0..3], "]]>");
+    const files = [_]scan.File{.{ .path = "a.txt", .content = content, .tokens = tokens.estimate(content) }};
+    for ([_]usize{ 100, 1000, 5000 }) |budget| {
+        const p = plan(gpa, &files, .xml, budget) catch continue;
+        defer gpa.free(p.included);
+        var out: Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        try write(&out.writer, &files, p, .xml);
+        try std.testing.expect(tokens.estimate(out.written()) <= budget);
     }
 }
