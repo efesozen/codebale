@@ -4,6 +4,8 @@
 
 Pack a codebase into one prompt-ready file for local LLMs and AI agents. A single native binary written in Zig, with no runtime dependencies.
 
+![codebale skipping .env, node_modules and a binary, redacting an AWS key, fitting a token budget, and packing django in under half a second](docs/demo.gif)
+
 ## Install
 
 ```sh
@@ -68,25 +70,27 @@ packed 2 files, ~146 tokens (estimate)
 
 ## Performance
 
-Packing the `lib` directory of a Zig installation (19,136 files packed, 168.7 MB of output):
+Packing three public repositories, each tool with its default settings, median of 10 runs:
 
-| Median time | Min–max | Peak memory |
-|---|---|---|
-| 0.55 s | 0.49–0.60 s | 200 MB |
+| Repository | codebale 0.3.0 | repomix 1.19.0 | code2prompt 4.2.0 |
+|---|---|---|---|
+| [express](https://github.com/expressjs/express/tree/43fca52) (216 files, 0.7 MB packed) | **0.01 s**, 3 MB | 0.36 s, 204 MB | 0.09 s, 53 MB |
+| [tokio](https://github.com/tokio-rs/tokio/tree/feddb7f) (892 files, 6.6 MB packed) | **0.04 s**, 11 MB | 0.49 s, 264 MB | 0.21 s, 92 MB |
+| [django](https://github.com/django/django/tree/2f9b2a6) (7,105 files, 38 MB packed) | **0.25 s**, 60 MB | 1.73 s, 528 MB | 1.26 s, 289 MB |
 
-Apple M1 Pro, macOS 26.5.1, release build (ReleaseSafe) with Zig 0.17.1, 10 runs after one warm-up run (warm file cache). The first, cold run can take several seconds.
+Time is wall-clock time, memory is peak resident memory. Apple M1 Pro, macOS 26.5.1, warm file cache, with other work running on the machine; the tools took turns in every round. The outputs are within 1% of each other in size and contain nearly the same files. The tools do different extra work: repomix and codebale check for secrets by default, and repomix also counts tokens with a real tokenizer, where codebale estimates them.
+
+On the Zig standard library (19,136 files, 169 MB of output) codebale takes about 0.5 s and 200 MB.
 
 | Target (aarch64 macOS / x86_64 Linux / x86_64 Windows) | Binary size |
 |---|---|
-| Uncompressed | 355 KB / 460 KB / 726 KB |
+| Uncompressed | 363 KB / 467 KB / 726 KB |
 
-To measure on your own code, including `repomix` and `code2prompt` if they are on your `PATH`:
+To measure on your own code, with `repomix` and `code2prompt` included if they are on your `PATH`:
 
 ```sh
 ./scripts/bench.py path/to/project
 ```
-
-The tools use different default excludes and count tokens differently, so compare output sizes along with times.
 
 ## Limitations
 

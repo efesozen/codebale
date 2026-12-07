@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Times codebale, repomix and code2prompt on one directory (macOS and Linux).
 
-Tools that are not on PATH are left out. The tools differ in default excludes
-and token counting, so compare the output sizes as well as the times.
+Each tool runs with its default settings, so secret checks are on for codebale
+and repomix. Tools that are not on PATH are left out. The tools take turns in
+every round, so a change in machine load affects them alike. They differ in
+default excludes, so compare the output sizes as well as the times.
 """
 import argparse, os, shutil, statistics, subprocess, sys, tempfile, time
 
 COMMANDS = {
     "codebale": lambda d, o: ["codebale", d, "-o", o, "-q"],
-    "repomix": lambda d, o: ["repomix", d, "-o", o, "--no-security-check", "--quiet"],
+    "repomix": lambda d, o: ["repomix", d, "-o", o, "--quiet"],
     "code2prompt": lambda d, o: ["code2prompt", d, "-O", o],
 }
 
@@ -36,20 +38,25 @@ def main():
     print("| Tool | Median time | Min–max | Peak memory | Output size |")
     print("|---|---|---|---|---|")
     with tempfile.TemporaryDirectory() as scratch:
+        tools = {}
         for name, build in COMMANDS.items():
             if not shutil.which(name):
                 print(f"{name}: not on PATH, skipped", file=sys.stderr)
                 continue
-            output = os.path.join(scratch, name + ".out")
+            command = build(directory, os.path.join(scratch, name + ".out"))
             try:
-                run_once(build(directory, output))  # warm the file cache
-                samples = [run_once(build(directory, output)) for _ in range(args.runs)]
-                size = os.path.getsize(output)
-            except (RuntimeError, OSError) as error:
+                run_once(command)  # warm the file cache
+            except RuntimeError as error:
                 print(f"{name}: failed: {error}", file=sys.stderr)
                 continue
+            tools[name] = (command, [])
+        for _ in range(args.runs):
+            for command, samples in tools.values():
+                samples.append(run_once(command))
+        for name, (command, samples) in tools.items():
             times = [s[0] for s in samples]
             memory = max(s[1] for s in samples)
+            size = os.path.getsize(os.path.join(scratch, name + ".out"))
             print(f"| {name} | {statistics.median(times):.2f} s | {min(times):.2f}–{max(times):.2f} s "
                   f"| {memory / 1e6:.0f} MB | {size / 1e6:.1f} MB |")
 
