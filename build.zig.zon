@@ -1,6 +1,6 @@
 .{
     .name = .codebale,
-    .version = "0.2.0",
+    .version = "0.3.0",
     .minimum_zig_version = "0.17.1",
     .paths = .{""},
     .fingerprint = 0xa8a5deaf0ee37fae,
